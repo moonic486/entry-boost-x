@@ -10,23 +10,50 @@
  *
  * Run from the repository root: node main.ts
  */
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Resolve the repository root from this file's own location so the script
 // works no matter which directory it is invoked from.
 const repoRoot = dirname(fileURLToPath(import.meta.url));
-const sourceFile = join(repoRoot, "POSTS.json");
 
-// Allow overriding the destination for local testing; default to /output.
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-const targetFile = join(outputDir, "POSTS.json");
+/**
+ * Determine where the manifest should be written.
+ * MAKEFUN_OUTPUT_DIR overrides the default /output destination.
+ */
+function resolveOutputDir(): string {
+  return process.env.MAKEFUN_OUTPUT_DIR || "/output";
+}
 
-// Recursively create the destination directory (a no-op if it already exists).
-mkdirSync(outputDir, { recursive: true });
+/**
+ * Copy POSTS.json from the repository root into the output directory.
+ * Exits with status 1 when the source manifest is missing or the copy fails.
+ */
+function copyPosts(outputDir: string): void {
+  const sourceFile = join(repoRoot, "POSTS.json");
+  const targetFile = join(outputDir, "POSTS.json");
 
-// Copy the manifest as-is, preserving its exact contents.
-copyFileSync(sourceFile, targetFile);
+  if (!existsSync(sourceFile)) {
+    console.error(`Error: POSTS.json not found at ${sourceFile}`);
+    process.exit(1);
+  }
 
-console.log(`Copied ${sourceFile} -> ${targetFile}`);
+  try {
+    // Recursively create the destination directory (a no-op if it exists).
+    mkdirSync(outputDir, { recursive: true });
+    // Copy the manifest as-is, preserving its exact contents.
+    copyFileSync(sourceFile, targetFile);
+  } catch (error) {
+    console.error(
+      `Error: failed to copy ${sourceFile} -> ${targetFile}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    process.exit(1);
+  }
+
+  console.log(`Copied ${sourceFile} -> ${targetFile}`);
+}
+
+copyPosts(resolveOutputDir());
